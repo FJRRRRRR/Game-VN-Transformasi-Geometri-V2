@@ -245,6 +245,9 @@ ol.work .sub{display:block;font-variant-numeric:tabular-nums;color:var(--img);fo
   #board{width:calc(60vw + 8px - max(8px,env(safe-area-inset-left)) - env(safe-area-inset-right))}
   body.boardon #box{top:calc(max(8px,env(safe-area-inset-top)) + 44px)}
 }
+.cv{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.02;font-size:.86em;padding:.05em .38em;margin:0 .12em;border-left:2px solid currentColor;border-right:2px solid currentColor;border-radius:.6em/50%}
+.cv>span{display:block;min-width:1ch}
+.rule .cv,.info .cv,.work .cv{font-size:.92em}
 </style>
 </head>
 <body>
@@ -334,16 +337,23 @@ function pickSrc(list, cb){
    2. PAPAN KARTESIUS
    ===================================================================== */
 const MINUS='−';
+/* translasi ditulis bentuk kolom seperti di buku: token ⟦a|b⟧ di naskah */
+const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const vec = (a,b) => `<span class="cv"><span>${a}</span><span>${b}</span></span>`;
+const TOK = /⟦([^|⟧]*)\|([^⟧]*)⟧/g;
+const rich = t => esc(t).replace(TOK,(m,a,b)=>vec(a,b));
+const plain = t => String(t).replace(TOK,(m,a,b)=>`(${a} ; ${b})`);
+const units = t => { const u=[]; let last=0; String(t).replace(TOK,(m,a,b,off)=>{ for(const c of t.slice(last,off)) u.push(esc(c)); u.push(vec(a,b)); last=off+m.length; return m; }); for(const c of t.slice(last)) u.push(esc(c)); return u; };
 const fmt = v => { const r=Math.round(v*100)/100; const s=(Math.abs(r)%1===0?String(Math.abs(r)):String(Math.abs(r)).replace('.',',')); return (r<0?MINUS:'')+s; };
 const pt = p => `(${fmt(p[0])}, ${fmt(p[1])})`;
 const fmtK = k => { if(k%1===0) return fmt(k); const n=Math.round(k*2); return (n<0?MINUS:'')+Math.abs(n)+'/2'; };
-const LINES = {x:'sumbu x', y:'sumbu y', yx:'y = x', ynx:`y = ${MINUS}x`, xh:'x = h', yk:'y = k'};
+const LINES = {x:'sumbu x', y:'sumbu y', yx:'y = x', ynx:`y = ${MINUS}x`, xh:'x = k', yk:'y = h', o:'titik O(0, 0)'};
 const sgn = (v,unit) => v===0?'':(v>0?` + ${fmt(v)}`:` ${MINUS} ${fmt(-v)}`);
 
 function tf(type,p,[x,y]){
   if(!p) return null;
   if(type==='trans') return [x+p.a,y+p.b];
-  if(type==='refl'){ const h=p.h||0; return {x:[x,-y],y:[-x,y],yx:[y,x],ynx:[-y,-x],xh:[2*h-x,y],yk:[x,2*h-y]}[p.line]; }
+  if(type==='refl'){ const h=p.h||0; return {x:[x,-y],y:[-x,y],yx:[y,x],ynx:[-y,-x],o:[-x,-y],xh:[2*h-x,y],yk:[x,2*h-y]}[p.line]; }
   if(type==='rot'){ if(p.deg==null) return null; const t=p.deg*Math.PI/180, cx=p.cx||0, cy=p.cy||0, dx=x-cx, dy=y-cy;
     const c=Math.cos(t), s=Math.sin(t); const r=v=>Math.abs(v-Math.round(v))<1e-9?Math.round(v):v; return [r(cx+dx*c-dy*s), r(cy+dx*s+dy*c)]; }
   if(type==='dil'){ const cx=p.cx||0, cy=p.cy||0; return [cx+p.k*(x-cx), cy+p.k*(y-cy)]; }
@@ -355,24 +365,26 @@ function ruleText(type,p){
   if(type==='refl'){ const h=p.h||0, two=2*h;
     if(p.line==='xh') return `(x, y) → (${two===0?MINUS+'x':fmt(two)+' '+MINUS+' x'}, y)`;
     if(p.line==='yk') return `(x, y) → (x, ${two===0?MINUS+'y':fmt(two)+' '+MINUS+' y'})`;
-    return {x:`(x, y) → (x, ${MINUS}y)`, y:`(x, y) → (${MINUS}x, y)`, yx:'(x, y) → (y, x)', ynx:`(x, y) → (${MINUS}y, ${MINUS}x)`}[p.line]; }
+    return {x:`(x, y) → (x, ${MINUS}y)`, y:`(x, y) → (${MINUS}x, y)`, yx:'(x, y) → (y, x)', ynx:`(x, y) → (${MINUS}y, ${MINUS}x)`, o:`(x, y) → (${MINUS}x, ${MINUS}y)`}[p.line]; }
   if(type==='rot'){ if(p.deg==null) return ''; const n=((p.deg%360)+360)%360;
     return {0:'(x, y) → (x, y)',90:`(x, y) → (${MINUS}y, x)`,180:`(x, y) → (${MINUS}x, ${MINUS}y)`,270:`(x, y) → (y, ${MINUS}x)`}[n] || `rotasi ${fmt(p.deg)}° (aturan khusus hanya untuk kelipatan 90°)`; }
   if(type==='dil'){ const k=fmtK(p.k), kk=p.k===1?'':p.k===-1?MINUS:k;
     if(!p.cx&&!p.cy) return `(x, y) → (${kk}x, ${kk}y)`;
-    return `pusat ${pt([p.cx,p.cy])}, k = ${k}`; }
+    const a=p.cx||0, b=p.cy||0;
+    return `(x, y) → (${k}(x${sgn(-a)})${sgn(a)}, ${k}(y${sgn(-b)})${sgn(b)})`; }
   return '';
 }
 const par = v => v<0?`(${fmt(v)})`:fmt(v);
 function substText(type,p,[x,y]){
   if(type==='trans') return `(${fmt(x)} + ${par(p.a)}, ${fmt(y)} + ${par(p.b)})`;
-  if(type==='refl') return {x:`(${fmt(x)}, ${MINUS}${par(y)})`, y:`(${MINUS}${par(x)}, ${fmt(y)})`, yx:`(${fmt(y)}, ${fmt(x)})`, ynx:`(${MINUS}${par(y)}, ${MINUS}${par(x)})`}[p.line];
+  if(type==='refl') return {x:`(${fmt(x)}, ${MINUS}${par(y)})`, y:`(${MINUS}${par(x)}, ${fmt(y)})`, yx:`(${fmt(y)}, ${fmt(x)})`, ynx:`(${MINUS}${par(y)}, ${MINUS}${par(x)})`, o:`(${MINUS}${par(x)}, ${MINUS}${par(y)})`}[p.line];
   if(type==='rot'){ const n=((p.deg%360)+360)%360; return {90:`(${MINUS}${par(y)}, ${fmt(x)})`,180:`(${MINUS}${par(x)}, ${MINUS}${par(y)})`,270:`(${fmt(y)}, ${MINUS}${par(x)})`}[n]; }
-  if(type==='dil') return `(${fmtK(p.k)} × ${par(x)}, ${fmtK(p.k)} × ${par(y)})`;
+  if(type==='dil'){ const a=p.cx||0, b=p.cy||0, k=fmtK(p.k); if(!a&&!b) return `(${k} × ${par(x)}, ${k} × ${par(y)})`;
+    return `(${k}(${fmt(x)} ${MINUS} ${par(a)}) + ${par(a)}, ${k}(${fmt(y)} ${MINUS} ${par(b)}) + ${par(b)})`; }
 }
 function workLines(c){
   const N=c.labels, P=c.obj, img=P.map(q=>tf(c.type,c.p,q));
-  const general={trans:'(x, y) → (x + a, y + b)', dil:'(x, y) → (kx, ky)'}[c.type] || ruleText(c.type,c.p);
+  const general={trans:'(x, y) → (x + a, y + b)', dil:(c.p.cx||c.p.cy)?'(x, y) → (k(x − a) + a, k(y − b) + b)':'(x, y) → (kx, ky)'}[c.type] || ruleText(c.type,c.p);
   return [
     `<b>Tulis koordinat titik asal.</b><span class="sub" style="color:var(--obj)">${P.map((q,k)=>N[k]+pt(q)).join(',  ')}</span>`,
     `<b>Pilih rumusnya.</b> ${c.ruleName}: <span class="f">${general}</span>`,
@@ -409,10 +421,10 @@ const CB = (() => {
   function stepper(id,label,val){ return `<div class="row"><b>${label}</b><div class="step"><button type="button" data-act="${id}" data-d="-1" aria-label="kurangi ${label}">${MINUS}</button><output id="o-${id}">${fmt(val)}</output><button type="button" data-act="${id}" data-d="1" aria-label="tambah ${label}">+</button></div></div>`; }
   function pills(group,items,cur){ return `<div class="row" role="group">${items.map(([v,t])=>`<button type="button" class="pill" data-act="${group}" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</div>`; }
   function paramCtl(type, p, pre, mode, opt={}){
-    if(type==='trans') return `<div class="row">${stepper(pre+'a','a',p.a)}${stepper(pre+'b','b',p.b)}</div>`;
+    if(type==='trans') return `<div class="row">${stepper(pre+'a','a',p.a)}${stepper(pre+'b','b',p.b)}</div><p class="info" style="font-size:15px;color:#e9defc">Translasi <output id="o-${pre}tv">${vec(fmt(p.a),fmt(p.b))}</output></p>`;
     if(type==='refl'){ const lines=opt.lines||cfg.lines||['x','y','yx','ynx'];
       return pills(pre+'line', lines.map(l=>[l,LINES[l]]), p.line) +
-        `<div class="slide ${['xh','yk'].includes(p.line)?'':'hidden'}" id="${pre}hrow"><label for="${pre}h">${p.line==='yk'?'k':'h'}</label><input type="range" id="${pre}h" min="-5" max="5" step="1" value="${p.h||0}"><output id="o-${pre}h">${fmt(p.h||0)}</output></div>`; }
+        `<div class="slide ${['xh','yk'].includes(p.line)?'':'hidden'}" id="${pre}hrow"><label for="${pre}h">${p.line==='yk'?'h':'k'}</label><input type="range" id="${pre}h" min="-5" max="5" step="1" value="${p.h||0}"><output id="o-${pre}h">${fmt(p.h||0)}</output></div>`; }
     if(type==='rot'){
       if(mode==='explore') return `<div class="slide"><label for="${pre}deg">sudut</label><input type="range" id="${pre}deg" min="-360" max="360" step="15" value="${p.deg}"><output id="o-${pre}deg">${fmt(p.deg)}°</output></div><p class="info" id="${pre}degtxt" style="font-size:14px;color:#e9defc"></p>`;
       const ang=p.deg==null?null:Math.abs(p.deg), dir=p.deg==null?1:Math.sign(p.deg)||1;
@@ -434,7 +446,7 @@ const CB = (() => {
     if((cfg.type!=='point' || cfg.mode==='match') && cfg.mode!=='work') h+=`<details class="cd"${matchMedia('(max-width:760px), (max-height:520px)').matches?'':' open'}><summary>Tabel koordinat</summary><table class="coords"></table></details>`;
     h+=`<div class="legend"></div>`;
     side.innerHTML=h;
-    if(cfg.info) side.querySelector('.info').textContent=cfg.info;
+    if(cfg.info) side.querySelector('.info').innerHTML=rich(cfg.info);
     const lg=[['var(--obj)','benda asli']]; if(cfg.type!=='none'&&cfg.type!=='point') lg.push(['var(--img)','bayangan']);
     if(cfg.type==='combo') lg.push(['#c9a7ff','setelah langkah 1']); if(cfg.target) lg.push(['var(--tgt)',cfg.targetLabel||'target']);
     if(cfg.type!=='point') side.querySelector('.legend').innerHTML=lg.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
@@ -469,9 +481,9 @@ const CB = (() => {
   }
   function refreshCtl(pre){
     const P = pre? s.steps[+pre.slice(1)].p : s.p; if(!P) return; const q=id=>el.querySelector('#'+id);
-    ['a','b'].forEach(k=>{ const o=q('o-'+pre+k); if(o) o.textContent=fmt(P[k]); });
+    ['a','b'].forEach(k=>{ const o=q('o-'+pre+k); if(o) o.textContent=fmt(P[k]); }); { const o=q('o-'+pre+'tv'); if(o && P.a!=null) o.innerHTML=vec(fmt(P.a),fmt(P.b)); }
     el.querySelectorAll(`[data-act="${pre}line"]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===P.line));
-    const hr=q(pre+'hrow'); if(hr){ hr.classList.toggle('hidden',!['xh','yk'].includes(P.line)); hr.querySelector('label').textContent=P.line==='yk'?'k':'h'; q('o-'+pre+'h').textContent=fmt(P.h||0); }
+    const hr=q(pre+'hrow'); if(hr){ hr.classList.toggle('hidden',!['xh','yk'].includes(P.line)); hr.querySelector('label').textContent=P.line==='yk'?'h':'k'; q('o-'+pre+'h').textContent=fmt(P.h||0); }
     if(P.deg!=null){ el.querySelectorAll(`[data-act="${pre}ang"]`).forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===Math.abs(P.deg)));
       el.querySelectorAll(`[data-act="${pre}dir"]`).forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===(Math.sign(P.deg)||1)));
       const o=q('o-'+pre+'deg'); if(o) o.textContent=fmt(P.deg)+'°';
@@ -501,6 +513,7 @@ const CB = (() => {
   }
   function mirrorLine(p){
     const r=R()+.6, h=p.h||0; let a,b;
+    if(p.line==='o') return `<circle cx="0" cy="0" r=".32" fill="var(--teal)" stroke="#0d1a16" stroke-width=".08"/>`;
     if(p.line==='x'){a=[-r,0];b=[r,0];} if(p.line==='y'){a=[0,-r];b=[0,r];} if(p.line==='yx'){a=[-r,-r];b=[r,r];} if(p.line==='ynx'){a=[-r,r];b=[r,-r];}
     if(p.line==='xh'){a=[h,-r];b=[h,r];} if(p.line==='yk'){a=[-r,h];b=[r,h];}
     return `<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="var(--teal)" stroke-width=".14"/>`;
@@ -519,7 +532,7 @@ const CB = (() => {
       if(cfg.type==='rot' && fin && !cfg.noHelpers && s.p.deg){ const q=obj[0], rr=Math.hypot(q[0]-cx,q[1]-cy), a0=Math.atan2(q[1]-cy,q[0]-cx), d=s.p.deg*Math.PI/180, n=Math.max(2,Math.ceil(Math.abs(s.p.deg)/10));
         let pth=''; for(let k=0;k<=n;k++){ const a=a0+d*k/n; pth+=(k?'L':'M')+(cx+rr*Math.cos(a))+' '+Y(cy+rr*Math.sin(a)); }
         h+=`<line x1="${cx}" y1="${Y(cy)}" x2="${q[0]}" y2="${Y(q[1])}" stroke="#ff8fb3" stroke-opacity=".5" stroke-width=".05"/><path d="${pth}" fill="none" stroke="#ff8fb3" stroke-width=".09" stroke-dasharray=".25 .15" marker-end="url(#ah)"/>`; }
-      if(!(cfg.type==='rot' && cfg.noHelpers)) h+=`<circle cx="${cx}" cy="${Y(cy)}" r="${cfg.dragCenter?.42:.24}" fill="#ff8fb3" stroke="#2b0b1d" stroke-width=".06" class="${cfg.dragCenter&&cfg.mode==='explore'?'grab':''}" data-h="center"/>`; }
+      if(!(cfg.type==='rot' && cfg.noHelpers)) h+=`<circle cx="${cx}" cy="${Y(cy)}" r="${cfg.dragCenter?.42:.24}" fill="#ff8fb3" stroke="#2b0b1d" stroke-width=".06" class="${cfg.dragCenter&&cfg.mode==='explore'?'grab':''}" data-h="center"/>`+(cfg.centerLabel?`<text x="${cx+.35}" y="${Y(cy)+.75}" font-size=".6" font-weight="800" fill="#ff8fb3" stroke="#0d1a16" stroke-width=".12" paint-order="stroke">${cfg.centerLabel}</text>`:''); }
     if(cfg.type==='refl' && fin && !cfg.noHelpers) obj.forEach((q,k)=>{ h+=`<line x1="${q[0]}" y1="${Y(q[1])}" x2="${fin[k][0]}" y2="${Y(fin[k][1])}" stroke="var(--teal)" stroke-opacity=".55" stroke-width=".05" stroke-dasharray=".2 .15"/>`; });
     if(cfg.type==='trans' && fin && !cfg.noHelpers) obj.forEach((q,k)=>{ if(cfg.arrowsAt && !cfg.arrowsAt.includes(k)) return; if(same([q],[fin[k]])) return; h+=`<line x1="${q[0]}" y1="${Y(q[1])}" x2="${fin[k][0]}" y2="${Y(fin[k][1])}" stroke="var(--img)" stroke-width=".07" marker-end="url(#ah)"/>`; });
     // benda asli
@@ -542,11 +555,11 @@ const CB = (() => {
   function update(){
     const fp=finalPts(); const rule=el.querySelector('#rule');
     if(rule){ let t='';
-      if(cfg.type==='combo') t = s.steps.filter(Boolean).map(st=> st.type==='trans'?`translasi ${pt([st.p.a,st.p.b])}`: st.type==='refl'?`refleksi ${LINES[st.p.line]}`:`rotasi ${fmt(Math.abs(st.p.deg))}° ${st.p.deg>0?'berlawanan':'searah'} jarum jam`).join(' lalu ') || 'Pilih transformasi untuk langkah 1';
+      if(cfg.type==='combo') t = s.steps.filter(Boolean).map(st=> st.type==='trans'?`translasi ⟦${fmt(st.p.a)}|${fmt(st.p.b)}⟧`: st.type==='refl'?`refleksi ${LINES[st.p.line]}`:`rotasi ${fmt(Math.abs(st.p.deg))}° ${st.p.deg>0?'berlawanan':'searah'} jarum jam`).join(' lalu ') || 'Pilih transformasi untuk langkah 1';
       else if(cfg.hideRule || (cfg.mode==='predict' && !s.shown)) t = cfg.mode==='predict'?'Aturan disembunyikan: hitung sendiri!':'Aturannya rahasia: periksa koordinatnya!';
       else if(cfg.type==='rot' && s.p.deg==null) t='Pilih sudut dan arah putaran';
       else t=ruleText(cfg.type,s.p);
-      rule.textContent=t; }
+      rule.innerHTML=rich(t); }
     const tb=el.querySelector('.coords'); if(tb){
       const names=cfg.labels||(cfg.obj||[]).map((_,k)=>'ABCDEF'[k]); let rows='';
       const head = cfg.type==='combo'?['Asli','Langkah 1','Akhir']: cfg.type==='point'?['Titik pilihanmu']: cfg.type==='none'?['Kepingan']:['Asli','Bayangan'];
@@ -625,25 +638,27 @@ const PERAHU=[[-3,-1],[-4,-2],[-6,-2],[-7,-1],[-5,-1],[-5,1]], PERAHU_L=['H','',
 const geser=(P,a,b)=>P.map(([x,y])=>[x+a,y+b]);
 const BOARDS = {
   intro:{type:'trans', mode:'view', obj:[[-5,1],[-2,1],[-5,4]], labels:ABC, p:{a:5,b:0}, title:'Segitiga ABC dan bayangannya'},
-  caraT:{type:'trans', mode:'work', obj:[[2,1],[5,1],[2,3]], labels:ABC, p:{a:-4,b:3}, ruleName:'Translasi', val:`Vektor (${MINUS}4, 3), jadi a = ${MINUS}4 dan b = 3.`, end:'Bentuk dan ukurannya tetap.', title:'Langkah kerja: translasi'},
-  caraR:{type:'refl', mode:'work', obj:[[1,1],[4,1],[1,3]], labels:ABC, p:{line:'y'}, ruleName:'Refleksi terhadap sumbu y', val:'Cerminnya sumbu y: tanda x dibalik, y tetap.', end:'Jarak ke cermin sama.', title:'Langkah kerja: refleksi'},
+  caraT:{type:'trans', mode:'work', obj:[[2,1],[5,1],[2,3]], labels:ABC, p:{a:-4,b:3}, ruleName:'Translasi', val:`Translasi ${vec(MINUS+'4','3')}, jadi a = ${MINUS}4 dan b = 3.`, end:'Bentuk dan ukurannya tetap.', title:'Langkah kerja: translasi'},
+  caraR:{type:'refl', mode:'work', obj:[[1,1],[4,1],[1,3]], labels:ABC, p:{line:'y'}, ruleName:'Refleksi terhadap sumbu y', val:'Garis refleksinya sumbu y: tanda x dibalik, y tetap.', end:'Jarak ke garis refleksi sama.', title:'Langkah kerja: refleksi'},
   caraP:{type:'rot', mode:'work', obj:[[1,2],[4,2],[1,4]], labels:ABC, p:{deg:90}, ruleName:'Rotasi 90° berlawanan arah jarum jam, pusat O', val:'Sudut 90°, arah berlawanan jarum jam (positif), pusat O(0, 0).', end:'Bentuk dan ukurannya tetap.', title:'Langkah kerja: rotasi'},
-  caraD:{type:'dil', mode:'work', obj:[[1,1],[2,1],[1,2]], labels:ABC, p:{k:3,cx:0,cy:0}, ruleName:'Dilatasi pusat O', val:'Faktor skala k = 3, pusat O(0, 0).', end:'Bentuknya sama, ukurannya 3 kali.', title:'Langkah kerja: dilatasi'},
+  caraD:{type:'dil', mode:'work', obj:[[1,1],[2,1],[1,2]], labels:ABC, p:{k:3,cx:0,cy:0}, ruleName:'Dilatasi [O, k]', val:'Dilatasi [O, 3]: pusat O(0, 0) dan faktor skala k = 3.', end:'Bentuknya sama, ukurannya 3 kali.', title:'Langkah kerja: dilatasi'},
   koord:{type:'point', mode:'view', title:'Bidang Kartesius', sample:[2,3]},
   t1:{type:'point', mode:'match', title:'Tantangan 1: di mana lalatnya?', ans:[-3,4]},
   keping:{type:'none', mode:'view', obj:KEPING, labels:ABC, target:LUBANG, targetLabel:'lubang portal', title:'Kepingan cahaya dan lubang portal'},
   transJ:{type:'trans', mode:'explore', obj:PERAHU, labels:PERAHU_L, p:{a:3,b:2}, arrowsAt:[0,3,5], title:'Jelajah: translasi'},
   t2:{type:'trans', mode:'match', obj:PERAHU, labels:PERAHU_L, p:{a:0,b:0}, arrowsAt:[0], target:geser(PERAHU,6,4), targetLabel:'dermaga', title:'Tantangan 2: rapatkan perahu'},
-  t3:{type:'trans', mode:'predict', obj:[[1,2],[4,2],[1,5]], labels:ABC, p:{a:-3,b:2}, info:`Vektor translasi (${MINUS}3, 2)`, title:'Tantangan 3: tebak bayangannya'},
-  reflJ:{type:'refl', mode:'explore', obj:[[2,1],[5,1],[2,3]], labels:ABC, p:{line:'x',h:2}, lines:['x','y','yx','ynx','xh','yk'], title:'Jelajah: refleksi'},
+  t3:{type:'trans', mode:'predict', obj:[[1,2],[4,2],[1,5]], labels:ABC, p:{a:-3,b:2}, info:`Translasi ⟦${MINUS}3|2⟧`, title:'Tantangan 3: tebak bayangannya'},
+  reflJ:{type:'refl', mode:'explore', obj:[[2,1],[5,1],[2,3]], labels:ABC, p:{line:'x',h:2}, lines:['x','y','o','yx','ynx','xh','yk'], title:'Jelajah: refleksi'},
   t4:{type:'refl', mode:'match', obj:[[-4,1],[-2,1],[-4,4]], labels:ABC, p:{line:'x',h:0}, lines:['x','y','yx','xh','yk'], target:[[2,1],[0,1],[2,4]], targetLabel:'dinding seberang', title:'Tantangan 4: pasang cerminnya'},
-  t5:{type:'refl', mode:'predict', obj:[[3,-2]], labels:['P'], p:{line:'yx'}, info:'Cermin: garis y = x', title:'Tantangan 5: tebak bayangannya'},
+  t5:{type:'refl', mode:'predict', obj:[[3,-2]], labels:['P'], p:{line:'yx'}, info:'Garis refleksi: y = x', title:'Tantangan 5: tebak bayangannya'},
   rotJ:{type:'rot', mode:'explore', obj:[[1,1],[4,1],[1,3]], labels:ABC, p:{deg:45}, title:'Jelajah: rotasi dengan pusat O'},
   t6:{type:'rot', mode:'match', obj:[[1,1],[4,1],[1,3]], labels:ABC, p:{deg:null}, target:[[-1,1],[-1,4],[-3,1]], targetLabel:'posisi kunci', title:'Tantangan 6: kunci baling-baling'},
   t7:{type:'rot', mode:'predict', obj:[[2,-5]], labels:['Q'], p:{deg:180}, info:'Rotasi 180°, pusat O(0, 0)', title:'Tantangan 7: tebak bayangannya'},
   dilJ:{type:'dil', mode:'explore', obj:[[1,1],[3,1],[1,2]], labels:ABC, p:{k:2,cx:0,cy:0}, dragCenter:true, title:'Jelajah: dilatasi'},
+  caraD2:{type:'dil', mode:'work', obj:[[2,2],[4,2],[2,3]], labels:ABC, p:{k:2,cx:1,cy:1}, centerLabel:'P', ruleName:'Dilatasi dengan pusat P(a, b)', val:'Pusat P(1, 1), jadi a = 1 dan b = 1. Faktor skala k = 2.', end:'Bentuknya sama, ukurannya 2 kali, dan bayangan menjauh dari P.', title:'Langkah kerja: dilatasi dengan pusat P'},
+  latP:{type:'dil', mode:'predict', obj:[[3,4]], labels:['A'], p:{k:2,cx:1,cy:2}, centerLabel:'P', info:'Pusat P(1, 2), faktor skala k = 2', title:'Latihan: dilatasi dengan pusat P'},
   t8:{type:'dil', mode:'match', obj:[[1,1],[3,1],[1,2]], labels:ABC, p:{k:1,cx:0,cy:0}, target:[[2,2],[6,2],[2,4]], targetLabel:'papan nama', title:'Tantangan 8: perbesar sketsanya'},
-  t9:{type:'dil', mode:'predict', obj:[[4,-6]], labels:['A'], p:{k:-.5,cx:0,cy:0}, info:`Faktor skala k = ${MINUS}1/2, pusat O(0, 0)`, title:'Tantangan 9: tebak bayangannya'},
+  t9:{type:'dil', mode:'predict', obj:[[4,-6]], labels:['A'], p:{k:-.5,cx:0,cy:0}, info:`Dilatasi [O, ${MINUS}1/2]: pusat O(0, 0), faktor skala k = ${MINUS}1/2`, title:'Tantangan 9: tebak bayangannya'},
   t10:{type:'rot', mode:'view', obj:[[2,3],[5,3],[2,6]], labels:ABC, p:{deg:90}, hideRule:true, noHelpers:true, title:'Tantangan 10: transformasi apa?'},
   t11:{type:'combo', mode:'match', obj:KEPING, labels:ABC, target:LUBANG, targetLabel:'lubang portal', title:'Tantangan 11: buka portal'}
 };
@@ -707,49 +722,50 @@ const S = [
   {s:'d', R:'desc:semangat', board:null, t:'Kau harus menguasai empat cara memindahkan bentuk: menggeser, mencerminkan, memutar, dan memperbesar. Ayo, kita belajar dari kota ini!'},
 
   {ch:'Babak 3: Perahu di kanal (translasi)', bg:'dermaga', music:'kota', L:'mc:normal', R:'desc:normal', board:null, s:'n', t:'Di dermaga, seorang tukang perahu kebingungan. Perahunya harus merapat ke dermaga tanpa diputar sedikit pun.'},
-  {s:'d', R:'desc:normal', board:'transJ', t:'Menggeser disebut translasi. Setiap titik berpindah dengan arah dan jarak yang sama, ditulis sebagai vektor (a, b). Bentuk dan ukurannya tidak berubah.'},
+  {s:'d', R:'desc:normal', board:'transJ', t:'Menggeser disebut translasi. Setiap titik berpindah dengan jarak dan arah yang sama. Translasinya ditulis sebagai pasangan bilangan ⟦a|b⟧: a untuk arah mendatar, b untuk arah tegak. Bentuk dan ukurannya tidak berubah.'},
   {s:'d', R:'desc:berpikir', t:'Coba ubah a dan b dengan tombol, atau seret titik bundar di haluan bayangan perahu. Perhatikan aturannya: (x, y) → (x + a, y + b). Apa yang terjadi kalau a negatif?'},
   {s:'m', L:'mc:semangat', t:'Kalau a negatif, perahunya bergeser ke kiri! Kalau b negatif, ke bawah!'},
-  {s:'d', R:'desc:normal', board:'caraT', work:0, t:'Sekarang ikuti langkah kerjanya agar tidak keliru. Segitiga ABC akan ditranslasi oleh vektor (−4, 3). Langkah 1: tulis dulu koordinat semua titik asalnya.'},
+  {s:'d', R:'desc:normal', board:'caraT', work:0, t:'Sekarang ikuti langkah kerjanya agar tidak keliru. Segitiga ABC akan ditranslasi oleh ⟦−4|3⟧. Langkah 1: tulis dulu koordinat semua titik asalnya.'},
   {s:'d', work:1, t:'Langkah 2: pilih rumusnya. Untuk translasi, setiap titik (x, y) menjadi (x + a, y + b).'},
-  {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: baca nilai a dan b dari vektornya. Vektor (−4, 3) berarti a = −4 dan b = 3.'},
+  {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: baca nilai a dan b dari translasinya. ⟦−4|3⟧ berarti a = −4 dan b = 3.'},
   {s:'d', R:'desc:normal', work:3, t:'Langkah 4: masukkan koordinat setiap titik ke rumus, lalu hitung. Bilangan negatif ditulis dalam kurung agar tandanya tidak tertukar.'},
   {s:'m', L:'mc:semangat', work:4, t:'Langkah 5: tandai A′, B′, C′ di bidang Kartesius, lalu hubungkan. Bentuknya sama, hanya pindah tempat!'},
-  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t2', t:'Tantangan 2: Haluan perahu (H) ada di (−3, −1) dan harus merapat ke dermaga di (3, 3). Atur vektor (a, b) sampai perahu menutupi bayangan abu-abu, lalu tekan Periksa.',
+  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t2', t:'Tantangan 2: Haluan perahu (H) ada di (−3, −1) dan harus merapat ke dermaga di (3, 3). Atur translasi ⟦a|b⟧ sampai perahu menutupi bayangan abu-abu, lalu tekan Periksa.',
     check:()=>CB.matches(), hint:'Hitung dulu berapa langkah ke kanan, lalu berapa langkah ke atas, dari H ke dermaga.',
     diag:st=>{ const {a,b}=st.p; if(a===4&&b===6) return 'Nilai a dan b tertukar. a untuk arah mendatar, b untuk arah tegak.';
       if(a===-6&&b===-4) return 'Arahnya terbalik. Dermaga ada di kanan atas, jadi a dan b positif.';
       const dx=6-a, dy=4-b; return (dx===0?'Arah mendatarnya sudah tepat. ':'')+(dy===0?'Arah tegaknya sudah tepat. ':'')+`Perahu masih perlu bergeser ${sisa(dx,dy)}.`; },
-    ok:'Hebat! Vektornya (6, 4): 6 langkah ke kanan dan 4 langkah ke atas. Perahu merapat tanpa berputar.'},
-  {s:'d', q:true, board:'t3', reveal:true, t:'Tantangan 3: Segitiga ABC ditranslasi oleh vektor (−3, 2). Berapa koordinat A′?',
+    ok:'Hebat! Translasinya ⟦6|4⟧: 6 langkah ke kanan dan 4 langkah ke atas. Perahu merapat tanpa berputar.'},
+  {s:'d', q:true, board:'t3', reveal:true, t:'Tantangan 3: Segitiga ABC ditranslasi oleh ⟦−3|2⟧. Berapa koordinat A′?',
     opts:['A) (−2, 4)','B) (4, 0)','C) (−2, 0)'], ans:0,
-    hints:[null,'Kau menambah 3 dan mengurangi 2. Perhatikan tanda vektornya: (−3, 2).','Nilai x sudah benar. Untuk y, 2 + 2 berapa?'],
+    hints:[null,'Kau menambah 3 dan mengurangi 2. Perhatikan tanda translasinya: ⟦−3|2⟧.','Nilai x sudah benar. Untuk y, 2 + 2 berapa?'],
     ok:'Benar! A(1, 2) → A′(1 − 3, 2 + 2) = A′(−2, 4). Lihat bayangannya di papan.'},
   {s:'n', board:null, t:'Kepingan cahaya di tangan {nama} berpendar biru.'},
   {s:'d', R:'desc:senang', t:'Kepingan ini sekarang bisa digeser. Satu kemampuan sudah kau kuasai!'},
 
   {ch:'Babak 4: Kota di dalam air (refleksi)', bg:'cermin', music:'kota', L:'mc:kaget', R:'desc:normal', board:null, s:'n', t:'Mereka berjalan ke kanal yang airnya sangat tenang. Deretan rumah terpantul sempurna di permukaan air.'},
   {s:'m', L:'mc:kaget', t:'Rumahnya terbalik di dalam air, tapi ukurannya sama persis!'},
-  {s:'d', R:'desc:senang', board:'reflJ', t:'Itulah refleksi, atau pencerminan. Jarak titik ke cermin selalu sama dengan jarak bayangannya ke cermin. Permukaan air ini seperti sumbu x: (x, y) → (x, −y).'},
-  {s:'d', R:'desc:berpikir', t:'Coba pilih cermin yang lain: sumbu y, garis y = x, y = −x, atau garis x = h dan y = k yang bisa kau geser. Perhatikan aturannya berubah.'},
-  {s:'m', L:'mc:semangat', t:'Kalau cerminnya garis y = x, nilai x dan y bertukar tempat!'},
+  {s:'d', R:'desc:senang', board:'reflJ', t:'Itulah refleksi, atau pencerminan. Garis cerminnya disebut garis refleksi. Jarak titik ke garis refleksi selalu sama dengan jarak bayangannya ke garis itu. Permukaan air ini seperti sumbu x: (x, y) → (x, −y).'},
+  {s:'d', R:'desc:berpikir', t:'Coba pilih garis refleksi yang lain: sumbu y, garis y = x, y = −x, atau garis x = k dan y = h yang bisa kau geser. Ada juga refleksi terhadap titik O(0, 0). Perhatikan aturannya berubah.'},
+  {s:'m', L:'mc:semangat', t:'Kalau garis refleksinya y = x, nilai x dan y bertukar tempat!'},
+  {s:'d', R:'desc:senang', t:'Benar. Kalau dicerminkan terhadap titik asal O(0, 0), kedua tandanya dibalik: (x, y) → (−x, −y). Nanti kau akan melihat hasilnya sama dengan rotasi 180°.'},
   {s:'d', R:'desc:normal', board:'caraR', work:0, t:'Ayo pakai langkah kerja yang sama. Segitiga ABC dicerminkan terhadap sumbu y. Langkah 1: tulis koordinat titik asalnya.'},
-  {s:'d', work:1, t:'Langkah 2: pilih rumus sesuai cerminnya. Untuk sumbu y, (x, y) menjadi (−x, y). Daftar rumus cermin lainnya ada di tombol Rumus.'},
+  {s:'d', work:1, t:'Langkah 2: pilih rumus sesuai garis refleksinya. Untuk sumbu y, (x, y) menjadi (−x, y). Daftar rumus refleksi lainnya ada di tombol Rumus.'},
   {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: tentukan apa yang berubah. Pada sumbu y, hanya tanda x yang dibalik. Nilai y tetap.'},
   {s:'d', R:'desc:normal', work:3, t:'Langkah 4: masukkan setiap titik ke rumus, lalu hitung.'},
   {s:'m', L:'mc:semangat', work:4, t:'Langkah 5: tandai A′, B′, C′, lalu hubungkan. Jaraknya ke sumbu y sama dengan jarak titik asal!'},
   {s:'n', board:null, t:'Seorang pedagang cermin keliling menghampiri mereka. Ia ingin memasang cermin tegak di tepi kanal agar bayangan papan namanya jatuh tepat di dinding seberang.'},
-  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t4', t:'Tantangan 4: Pilih garis cermin dan geser posisinya sampai bayangan papan menutupi bayangan abu-abu di dinding seberang. Lalu tekan Periksa.',
-    check:()=>CB.matches(), hint:'Cermin selalu berada tepat di tengah antara titik dan bayangannya.',
+  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t4', t:'Tantangan 4: Pilih garis refleksi dan geser posisinya sampai bayangan papan menutupi bayangan abu-abu di dinding seberang. Lalu tekan Periksa.',
+    check:()=>CB.matches(), hint:'Garis refleksi selalu berada tepat di tengah antara titik dan bayangannya.',
     diag:st=>{ const {line,h}=st.p;
-      if(line==='x'||line==='yk') return 'Bayangannya terbalik atas-bawah. Papan dan target sejajar ke samping, jadi cerminnya harus tegak.';
-      if(line==='yx') return 'Garis miring memindahkan papan ke tempat lain. Papan dan target sejajar ke samping, jadi cerminnya harus tegak.';
-      const hh=line==='y'?0:h, diff=2*hh+2; return `Bayanganmu ${Math.abs(diff)} satuan terlalu ${diff>0?'kanan':'kiri'}. Cari titik tengah antara −4 dan 2, lalu pakai garis x = h.`; },
-    ok:'Tepat! Cerminnya garis x = −1, tepat di tengah antara −4 dan 2.'},
+      if(line==='x'||line==='yk') return 'Bayangannya terbalik atas-bawah. Papan dan target sejajar ke samping, jadi garis refleksinya harus tegak.';
+      if(line==='yx') return 'Garis miring memindahkan papan ke tempat lain. Papan dan target sejajar ke samping, jadi garis refleksinya harus tegak.';
+      const hh=line==='y'?0:h, diff=2*hh+2; return `Bayanganmu ${Math.abs(diff)} satuan terlalu ${diff>0?'kanan':'kiri'}. Cari titik tengah antara −4 dan 2, lalu pakai garis x = k.`; },
+    ok:'Tepat! Garis refleksinya x = −1, tepat di tengah antara −4 dan 2.'},
   {s:'d', q:true, board:'t5', reveal:true, t:'Tantangan 5: Titik P(3, −2) dicerminkan terhadap garis y = x. Di mana bayangannya?',
     opts:['A) (−2, 3)','B) (3, 2)','C) (2, −3)','D) (−3, −2)'], ans:0,
-    hints:[null,'Itu hasil cermin sumbu x. Pada garis y = x, nilai x dan y bertukar tempat.','Itu hasil cermin y = −x, yang menukar sekaligus membalik tanda.','Itu hasil cermin sumbu y. Lihat garis y = x di papan: ia miring 45°.'],
-    ok:'Benar! Pada cermin y = x, (x, y) → (y, x). Jadi P(3, −2) → P′(−2, 3).'},
+    hints:[null,'Itu hasil refleksi terhadap sumbu x. Pada garis y = x, nilai x dan y bertukar tempat.','Itu hasil refleksi terhadap garis y = −x, yang menukar sekaligus membalik tanda.','Itu hasil refleksi terhadap sumbu y. Lihat garis y = x di papan: ia miring 45°.'],
+    ok:'Benar! Pada refleksi terhadap garis y = x, (x, y) → (y, x). Jadi P(3, −2) → P′(−2, 3).'},
   {s:'n', board:null, t:'Kepingan cahaya kembali berpendar.'},
   {s:'d', R:'desc:senang', t:'Kepingan ini sekarang bisa dicerminkan.'},
 
@@ -785,16 +801,26 @@ const S = [
 
   {ch:'Babak 6: Lensa ajaib (dilatasi)', bg:'lensa', music:'belajar', L:'mc:normal', R:'desc:semangat', board:null, s:'n', t:'Mereka masuk ke bengkel pengasah lensa. Cahaya matahari menembus lensa besar dan membentuk gambar terang di dinding.'},
   {s:'d', R:'desc:semangat', t:'Aku sedang menulis buku tentang lensa dan cahaya, La Dioptrique. Pengasah lensa ini ingin memperbesar sketsanya untuk papan nama.'},
-  {s:'d', R:'desc:normal', board:'dilJ', t:'Memperbesar atau memperkecil disebut dilatasi. Setiap titik bergerak sepanjang sinar dari pusat dilatasi, dan jaraknya dari pusat dikali faktor skala k.'},
+  {s:'d', R:'desc:normal', board:'dilJ', t:'Memperbesar atau memperkecil disebut dilatasi. Setiap titik bergerak sepanjang sinar dari pusat dilatasi, dan jaraknya dari pusat dikali faktor skala k. Dilatasi dengan pusat O dan faktor skala k ditulis [O, k].'},
   {s:'d', t:'Kalau k > 1, bayangan membesar. Kalau 0 < k < 1, mengecil. Kalau k negatif, bayangannya terbalik di seberang pusat. Coba geser k, dan seret titik pusatnya.'},
   {s:'d', R:'desc:berpikir', t:'Apa yang terjadi kalau k = 1? Kalau k = −1?'},
   {s:'m', L:'mc:semangat', t:'Kalau k = 1, bayangannya tidak berubah. Kalau k = −1... sama seperti rotasi 180°!'},
   {s:'d', R:'desc:normal', board:'caraD', work:0, t:'Langkah kerjanya tetap sama. Segitiga ABC didilatasi dengan faktor skala 3 dan pusat O. Langkah 1: tulis koordinat titik asalnya.'},
-  {s:'d', work:1, t:'Langkah 2: pilih rumusnya. Untuk dilatasi dengan pusat O, (x, y) menjadi (kx, ky).'},
-  {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: tentukan nilainya. Faktor skalanya k = 3 dan pusatnya O(0, 0).'},
+  {s:'d', work:1, t:'Langkah 2: pilih rumusnya. Untuk dilatasi [O, k], (x, y) menjadi (kx, ky).'},
+  {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: tentukan nilainya. Dilatasinya [O, 3], jadi faktor skalanya k = 3 dan pusatnya O(0, 0).'},
   {s:'d', R:'desc:normal', work:3, t:'Langkah 4: kalikan setiap koordinat dengan k, lalu hitung.'},
   {s:'m', L:'mc:semangat', work:4, t:'Langkah 5: tandai A′, B′, C′, lalu hubungkan. Segitiganya tiga kali lebih besar!'},
-  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t8', t:'Tantangan 8: Atur faktor skala k sampai bayangan sketsa menutupi bayangan abu-abu. Pusatnya O. Lalu tekan Periksa.',
+  {s:'d', R:'desc:berpikir', t:'Pusat dilatasi tidak selalu di O. Pengasah lensa sering memakai titik lain sebagai pusat, misalnya P(a, b).'},
+  {s:'d', R:'desc:normal', board:'caraD2', work:0, t:'Segitiga ABC didilatasi dengan faktor skala k = 2 dan pusat P(1, 1). Langkahnya tetap sama. Langkah 1: tulis koordinat titik asalnya.'},
+  {s:'d', work:1, t:'Langkah 2: pilih rumusnya. Untuk pusat P(a, b), (x, y) menjadi (k(x − a) + a, k(y − b) + b). Kurangi dulu dengan pusatnya, kalikan k, lalu tambahkan lagi pusatnya.'},
+  {s:'d', R:'desc:berpikir', work:2, t:'Langkah 3: tentukan nilainya. Pusatnya P(1, 1), jadi a = 1 dan b = 1. Faktor skalanya k = 2.'},
+  {s:'d', R:'desc:normal', work:3, t:'Langkah 4: substitusi lalu hitung setiap titik. Kerjakan yang di dalam kurung dulu.'},
+  {s:'m', L:'mc:semangat', work:4, t:'Langkah 5: tandai A′, B′, C′, lalu hubungkan. Setiap titik bayangan ada di garis yang sama dengan P dan titik asalnya!'},
+  {s:'d', q:true, noScore:true, board:'latP', reveal:true, t:'Latihan (tidak dinilai): Titik A(3, 4) didilatasi dengan faktor skala k = 2 dan pusat P(1, 2). Di mana bayangannya?',
+    opts:['A) (5, 6)','B) (6, 8)','C) (4, 4)','D) (5, 8)'], ans:0,
+    hints:[null,'Itu hasil dilatasi dengan pusat O. Pusatnya P(1, 2), jadi kurangi dulu dengan koordinat pusatnya.','Kau lupa menambahkan kembali koordinat pusat. Setelah dikali k, tambahkan a dan b.','Nilai x sudah benar. Untuk y: kurangi 4 dengan 2, kalikan 2, lalu tambah 2.'],
+    ok:'Benar! A′(2(3 − 1) + 1, 2(4 − 2) + 2) = A′(5, 6).'},
+  {s:'d', R:'desc:normal', L:'mc:normal', q:'cb', board:'t8', t:'Tantangan 8: Atur faktor skala k sampai bayangan sketsa menutupi bayangan abu-abu. Pusatnya O, jadi dilatasinya [O, k]. Lalu tekan Periksa.',
     check:()=>CB.matches(), hint:'Bandingkan panjang AB dengan sisi yang sama pada bayangan abu-abu. Berapa kali lipatnya?',
     diag:st=>{ const k=st.p.k;
       if(k===.5) return 'Bayanganmu malah mengecil. Target lebih besar dari aslinya.';
@@ -802,11 +828,11 @@ const S = [
       if(k<0) return 'Bayanganmu terbalik di seberang O. Tanda k harus positif.';
       if(k>2) return 'Terlalu besar. Pada target, sisi A′B′ panjangnya 4, sedangkan AB panjangnya 2.';
       return 'Masih terlalu kecil. Pada target, sisi A′B′ panjangnya 4, sedangkan AB panjangnya 2.'; },
-    ok:'Hebat! k = 2: setiap koordinat dikali 2, jadi (x, y) → (2x, 2y). Bentuknya sama, ukurannya dua kali.'},
-  {s:'d', q:true, board:'t9', reveal:true, t:'Tantangan 9: Titik A(4, −6) didilatasi dengan faktor k = −1/2 dan pusat O. Di mana bayangannya?',
+    ok:'Hebat! Dilatasinya [O, 2]: setiap koordinat dikali 2, jadi (x, y) → (2x, 2y). Bentuknya sama, ukurannya dua kali.'},
+  {s:'d', q:true, board:'t9', reveal:true, t:'Tantangan 9: Titik A(4, −6) didilatasi dengan [O, −1/2]. Di mana bayangannya?',
     opts:['A) (−2, 3)','B) (2, −3)','C) (−8, 12)','D) (8, −12)'], ans:0,
     hints:[null,'Ukurannya sudah benar, tapi tanda k negatif. Bayangan harus pindah ke seberang O.','Kau mengalikan dengan −2. Faktornya −1/2, jadi dibagi 2 lalu dibalik tandanya.','Kau mengalikan dengan 2. Periksa lagi besar dan tanda faktor skalanya.'],
-    ok:'Benar! (x, y) → (−½x, −½y). Jadi A(4, −6) → A′(−2, 3), di seberang O dan setengah jaraknya.'},
+    ok:'Benar! Pada [O, −1/2], (x, y) → (−½x, −½y). Jadi A(4, −6) → A′(−2, 3), di seberang O dan setengah jaraknya.'},
   {s:'n', board:null, t:'Kepingan cahaya membesar, lalu mengecil kembali.'},
   {s:'d', R:'desc:semangat', t:'Kepingan ini sekarang bisa diperbesar dan diperkecil. Malam ini, portal akan terbuka!'},
 
@@ -815,8 +841,8 @@ const S = [
   {s:'d', R:'desc:normal', t:'Memperbesar mengubah ukuran, tetapi bentuknya tetap. Bayangannya sebangun.'},
   {s:'d', R:'desc:semangat', rumus:true, t:'Ini ringkasan semua rumus dan langkah kerjanya. Kau bisa membukanya lagi kapan saja lewat tombol Rumus di pojok kanan atas.'},
   {s:'d', L:'mc:normal', q:true, board:'t10', t:'Tantangan 10: Papan menunjukkan segitiga ABC dan bayangannya. Transformasi apa ini? Periksa semua titiknya!',
-    opts:['A) Rotasi 90° berlawanan arah jarum jam, pusat O','B) Refleksi terhadap garis y = x','C) Translasi oleh (−5, −1)','D) Dilatasi dengan k = −1'], ans:0,
-    hints:[null,'Cermin y = x membawa A(2, 3) ke (3, 2), bukan (−3, 2).','Translasi itu cocok untuk titik A, tapi coba periksa titik B. Satu titik saja tidak cukup!','Dilatasi k = −1 membalik kedua tanda: A′ akan menjadi (−2, −3).'],
+    opts:['A) Rotasi 90° berlawanan arah jarum jam, pusat O','B) Refleksi terhadap garis y = x','C) Translasi ⟦−5|−1⟧','D) Dilatasi [O, −1]'], ans:0,
+    hints:[null,'Refleksi terhadap garis y = x membawa A(2, 3) ke (3, 2), bukan (−3, 2).','Translasi itu cocok untuk titik A, tapi coba periksa titik B. Satu titik saja tidak cukup!','Dilatasi [O, −1] membalik kedua tanda: A′ akan menjadi (−2, −3).'],
     ok:'Benar! Setiap titik mengikuti (x, y) → (−y, x): rotasi 90° berlawanan arah jarum jam.'},
   {s:'d', R:'desc:semangat', board:'t11', t:'Sekarang yang terakhir. Kepingan cahaya harus masuk tepat ke lubang portal. Kau boleh memakai dua langkah transformasi.'},
   {s:'d', R:'desc:normal', q:'cb', board:'t11', t:'Tantangan 11: Pilih transformasi dan nilainya untuk Langkah 1 dan Langkah 2 sampai kepingan menutupi lubang portal, lalu tekan Periksa.',
@@ -826,7 +852,7 @@ const S = [
       if(Math.sign(area(F))===Math.sign(area(KEPING))) return 'Ukurannya pas, tapi sisinya belum terbalik seperti bayangan cermin. Putaran dan geseran tidak bisa membalik sisi, jadi salah satu langkah harus refleksi.';
       const dx=T[0][0]-F[0][0], dy=T[0][1]-F[0][1];
       if(F.every((p,k)=>T[k][0]-p[0]===dx && T[k][1]-p[1]===dy)) return `Bentuk dan arahnya sudah pas! Kepingan tinggal digeser ${sisa(dx,dy)}.`;
-      return 'Kepingannya sudah terbalik, tapi arahnya belum pas. Coba garis cermin yang lain.'; },
+      return 'Kepingannya sudah terbalik, tapi arahnya belum pas. Coba garis refleksi yang lain.'; },
     ok:'Luar biasa! Kepingan masuk tepat ke lubangnya!'},
   {s:'n', board:null, t:'Kepingan cahaya terserap ke lantai. Pusaran ungu mulai berputar di tengah kamar.'},
   {s:'d', R:'desc:senang', L:'mc:senang', t:'Ingat, {nama}. Bayangan bukan sihir. Ia hasil aturan yang bisa kau tulis dan kau periksa.'},
@@ -835,7 +861,7 @@ const S = [
 
   {ch:'Epilog', bg:'kelas', music:'akhir', R:null, L:'mc:kaget', board:null, s:'n', t:'Cahaya ungu memudar. {nama} terbangun di bangku kelasnya. Di layar, guru masih menggeser segitiga yang sama.'},
   {s:'n', board:'intro', t:'"Siapa yang bisa menuliskan aturan translasinya?" tanya guru.'},
-  {s:'m', L:'mc:semangat', t:'Saya, Pak! Vektornya (5, 0), jadi (x, y) → (x + 5, y)!'},
+  {s:'m', L:'mc:semangat', t:'Saya, Pak! Translasinya ⟦5|0⟧, jadi (x, y) → (x + 5, y)!'},
   {s:'m', L:'mc:senang', board:null, t:'Ternyata transformasi ada di mana-mana. Karakter game yang berjalan itu translasi, logo yang simetris itu refleksi, jarum jam itu rotasi, dan zoom di HP itu dilatasi.'},
   {s:'n', t:'Guru tersenyum. "Dua ratus tahun setelah Descartes, matematikawan Felix Klein berkata bahwa geometri adalah ilmu tentang sifat-sifat yang tidak berubah ketika bentuk ditransformasikan."'},
   {s:'n', L:null, t:'Terima kasih telah bergabung dalam petualangan ini. Sampai jumpa di tantangan berikutnya!'},
@@ -988,12 +1014,13 @@ function say(s,text){
   $('sL').classList.toggle('dim', s==='d'); $('sR').classList.toggle('dim', s==='m');
   const full=text.replace(/\{nama\}/g,nama);
   logArr.push({who:who||'Narasi',t:full});
+  const U=units(full);
   clearInterval(typing); let n=0; textEl.textContent=''; nextEl.classList.remove('on'); textEl.dataset.full=full;
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){ textEl.textContent=full; typing=null; if(!waiting) nextEl.classList.add('on'); return; }
-  typing=setInterval(()=>{ n+=2; textEl.textContent=full.slice(0,n); if(n%6===0) AU.fx('blip');
-    if(n>=full.length){clearInterval(typing);typing=null; if(!waiting) nextEl.classList.add('on');} },18);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){ textEl.innerHTML=rich(full); typing=null; if(!waiting) nextEl.classList.add('on'); return; }
+  typing=setInterval(()=>{ n+=2; textEl.innerHTML=U.slice(0,n).join(''); if(n%6===0) AU.fx('blip');
+    if(n>=U.length){clearInterval(typing);typing=null; if(!waiting) nextEl.classList.add('on');} },18);
 }
-function finishTyping(){ if(typing){clearInterval(typing);typing=null;textEl.textContent=textEl.dataset.full; if(!waiting) nextEl.classList.add('on'); return true;} return false; }
+function finishTyping(){ if(typing){clearInterval(typing);typing=null;textEl.innerHTML=rich(textEl.dataset.full); if(!waiting) nextEl.classList.add('on'); return true;} return false; }
 
 function show(){
   const st=S[i]; if(st.end) return finish();
@@ -1014,7 +1041,7 @@ function show(){
     /* urutan pilihan diacak setiap kali soal muncul; huruf A, B, C, D ditulis ulang sesuai posisi baru */
     const ord=[...st.opts.keys()]; for(let a=ord.length-1;a>0;a--){ const b=Math.floor(Math.random()*(a+1)); [ord[a],ord[b]]=[ord[b],ord[a]]; }
     const lettered=st.opts.every(o=>/^[A-D]\) /.test(o));
-    choicesEl.innerHTML=ord.map((k,pos)=>`<button class="ch" type="button" data-k="${k}">${lettered?'ABCD'[pos]+') ':''}${st.opts[k].replace(/^[A-D]\) /,'')}</button>`).join('');
+    choicesEl.innerHTML=ord.map((k,pos)=>`<button class="ch" type="button" data-k="${k}">${lettered?'ABCD'[pos]+') ':''}${rich(st.opts[k].replace(/^[A-D]\) /,''))}</button>`).join('');
     choicesEl.querySelectorAll('.ch').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation(); answer(+b.dataset.k,b);}));
   } else if(st.input){
     choicesEl.innerHTML=`<form class="inrow" id="inf"><input id="ans" autocomplete="off" inputmode="text" placeholder="(x, y)" aria-label="Jawaban"><button class="btn ghost" type="button" id="neg" aria-label="tanda negatif">${MINUS}</button><button class="btn" type="submit">Periksa</button></form>`;
@@ -1032,7 +1059,7 @@ function show(){
 function fb(text, ok){
   finishTyping();
   fbEl.innerHTML = ok ? '' : '<b>Petunjuk:</b> ';
-  fbEl.appendChild(document.createTextNode(text.replace(/\{nama\}/g,nama)));
+  fbEl.insertAdjacentHTML('beforeend', rich(text.replace(/\{nama\}/g,nama)));
   fbEl.style.borderLeftColor = ok ? 'var(--good)' : ''; fbEl.style.background = ok ? 'rgba(127,227,162,.14)' : '';
   fbEl.classList.remove('hidden'); fbEl.classList.remove('pop'); void fbEl.offsetWidth; fbEl.classList.add('pop');
   logArr.push({who:'Petunjuk', t:text.replace(/\{nama\}/g,nama)});
@@ -1098,13 +1125,13 @@ function resetGame(){
 function openRumus(){
   $('rumusBody').innerHTML = `<table class="rt"><tr><th>Transformasi</th><th>Rumus</th></tr>${RUMUS.map(r=>r.length===1?`<tr class="grp"><td colspan="2">${r[0]}</td></tr>`:`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>
   <p style="margin-top:12px"><b style="color:var(--gold)">Langkah kerja mencari bayangan</b></p>
-  <ol class="steps"><li>Tulis koordinat semua titik asal.</li><li>Pilih rumus sesuai jenis transformasi.</li><li>Tentukan nilainya: vektor (a, b), garis cermin, sudut dan arah, atau faktor skala k.</li><li>Substitusi setiap titik ke rumus, lalu hitung. Bilangan negatif ditulis dalam kurung.</li><li>Gambar titik-titik bayangan, lalu hubungkan. Periksa: apakah ukuran dan arahnya masuk akal?</li></ol>`;
+  <ol class="steps"><li>Tulis koordinat semua titik asal.</li><li>Pilih rumus sesuai jenis transformasi.</li><li>Tentukan nilainya: translasi ${vec('a','b')}, garis refleksi, sudut dan arah, atau faktor skala k dan pusatnya.</li><li>Substitusi setiap titik ke rumus, lalu hitung. Bilangan negatif ditulis dalam kurung.</li><li>Gambar titik-titik bayangan, lalu hubungkan. Periksa: apakah ukuran dan arahnya masuk akal?</li></ol>`;
   $('rumusDlg').classList.remove('hidden'); $('rumusX').focus({preventScroll:true}); $('rumusDlg').querySelector('.card').scrollTop=0;
 }
-const RUMUS=[['Translasi'],['oleh vektor (a, b)','(x, y) → (x + a, y + b)'],
-  ['Refleksi'],['sumbu x',`(x, y) → (x, ${MINUS}y)`],['sumbu y',`(x, y) → (${MINUS}x, y)`],['garis y = x','(x, y) → (y, x)'],[`garis y = ${MINUS}x`,`(x, y) → (${MINUS}y, ${MINUS}x)`],['garis x = h',`(x, y) → (2h ${MINUS} x, y)`],['garis y = k',`(x, y) → (x, 2k ${MINUS} y)`],
+const RUMUS=[['Translasi'],['oleh '+vec('a','b'),'(x, y) → (x + a, y + b)'],
+  ['Refleksi'],['sumbu x',`(x, y) → (x, ${MINUS}y)`],['sumbu y',`(x, y) → (${MINUS}x, y)`],['garis y = x','(x, y) → (y, x)'],[`garis y = ${MINUS}x`,`(x, y) → (${MINUS}y, ${MINUS}x)`],['titik asal O(0, 0)',`(x, y) → (${MINUS}x, ${MINUS}y)`],['garis x = k',`(x, y) → (2k ${MINUS} x, y)`],['garis y = h',`(x, y) → (x, 2h ${MINUS} y)`],
   ['Rotasi dengan pusat O (positif = berlawanan arah jarum jam)'],['90°',`(x, y) → (${MINUS}y, x)`],['180°',`(x, y) → (${MINUS}x, ${MINUS}y)`],[`270° atau ${MINUS}90°`,`(x, y) → (y, ${MINUS}x)`],
-  ['Dilatasi dengan pusat O'],['faktor skala k','(x, y) → (kx, ky)']];
+  ['Dilatasi'],['[O, k]: pusat O, faktor skala k','(x, y) → (kx, ky)'],['pusat P(a, b), faktor skala k',`(x, y) → (k(x ${MINUS} a) + a, k(y ${MINUS} b) + b)`]];
 
 /* ---------- layar judul, pilih tokoh, tombol ---------- */
 if(/iPhone|iPod/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) $('iosTip').classList.remove('hidden');
@@ -1162,7 +1189,7 @@ toggleBtn($('tMusic'),'music',v=>AU.setMusic(v));
 toggleBtn($('tSfx'),'sfx',v=>AU.setSfx(v));
 $('tLog').addEventListener('click',e=>{ e.stopPropagation();
   $('logList').innerHTML = logArr.map(()=>`<li><b></b><span></span></li>`).join('');
-  [...$('logList').children].forEach((li,k)=>{ li.firstChild.textContent=logArr[k].who; li.lastChild.textContent=logArr[k].t; });
+  [...$('logList').children].forEach((li,k)=>{ li.firstChild.textContent=logArr[k].who; li.lastChild.innerHTML=rich(logArr[k].t); });
   $('log').classList.remove('hidden'); $('log').scrollTop=1e6; $('logX').focus(); });
 $('logX').addEventListener('click',()=>{ $('log').classList.add('hidden'); box.focus(); });
 board.addEventListener('click',e=>e.stopPropagation());
