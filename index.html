@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap">
 <style>
 /*
-Rahasia Bayangan Descartes — prototipe 1.
+Rahasia Bayangan Descartes (visual novel transformasi geometri).
 Mesin gim diturunkan dari visual novel Pythagoras versi 2.
 Warna: ungu portal, emas, dan papan tulis hijau; Cinzel + Nunito.
 */
@@ -267,7 +267,7 @@ ol.work .sub{display:block;font-variant-numeric:tabular-nums;color:var(--img);fo
 
   <div class="screen" id="title" role="button" tabindex="0" aria-label="Ketuk untuk mulai">
     <h1>Rahasia Bayangan Descartes</h1>
-    <p>Visual novel transformasi geometri · prototipe 4b</p>
+    <p>Visual novel transformasi geometri · kelas IX</p>
     <p class="tap">Ketuk untuk mulai</p>
     <p class="ios hidden" id="iosTip">Di iPhone: ketuk Bagikan, lalu "Tambahkan ke Layar Utama" agar game tampil layar penuh.</p>
   </div>
@@ -494,9 +494,9 @@ const CB = (() => {
   function grid(){
     const r=R(); let g='<g>';
     for(let k=-r;k<=r;k++){ g+=`<line x1="${k}" y1="${-r}" x2="${k}" y2="${r}" stroke="#fff" stroke-opacity="${k===0?0:.18}" stroke-width=".04"/><line x1="${-r}" y1="${k}" x2="${r}" y2="${k}" stroke="#fff" stroke-opacity="${k===0?0:.18}" stroke-width=".04"/>`;
-      if(k) g+=`<text x="${k}" y=".78" font-size=".56" font-weight="700" text-anchor="middle" fill="#fff" stroke="#15251f" stroke-width=".14" paint-order="stroke">${fmt(k)}</text><text x="-.22" y="${Y(k)+.2}" font-size=".56" font-weight="700" text-anchor="end" fill="#fff" stroke="#15251f" stroke-width=".14" paint-order="stroke">${fmt(k)}</text>`; }
+      if(k) g+=`<text x="${k+(k===-1?-.12:0)}" y=".66" font-size=".5" font-weight="700" text-anchor="middle" fill="#fff" stroke="#15251f" stroke-width=".14" paint-order="stroke">${fmt(k)}</text><text x="-.22" y="${Y(k)+.18+(k===-1?.08:0)}" font-size=".5" font-weight="700" text-anchor="end" fill="#fff" stroke="#15251f" stroke-width=".14" paint-order="stroke">${fmt(k)}</text>`; }
     g+=`<line x1="${-r-.6}" y1="0" x2="${r+.6}" y2="0" stroke="#efe8ff" stroke-width=".07"/><line x1="0" y1="${-r-.6}" x2="0" y2="${r+.6}" stroke="#efe8ff" stroke-width=".07"/>`;
-    g+=`<text x="${r+.5}" y="-.32" font-size=".6" fill="#efe8ff" font-style="italic" text-anchor="middle">x</text><text x=".25" y="${-r-.55}" font-size=".6" fill="#efe8ff" font-style="italic">y</text><text x="-.16" y="-.2" font-size=".5" fill="#efe8ff" text-anchor="end">O</text></g>`;
+    g+=`<text x="${r+.5}" y="-.32" font-size=".6" fill="#efe8ff" font-style="italic" text-anchor="middle">x</text><text x=".25" y="${-r-.55}" font-size=".6" fill="#efe8ff" font-style="italic">y</text><text x="-.26" y=".66" font-size=".5" font-weight="700" text-anchor="end" fill="#fff" stroke="#15251f" stroke-width=".14" paint-order="stroke">0</text></g>`;
     return g;
   }
   function mirrorLine(p){
